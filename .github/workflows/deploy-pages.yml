@@ -24,6 +24,9 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
+        with:
+          # Auto-enable Pages with GitHub Actions as the build source
+          enablement: true
 
       - name: Assemble static site
         shell: bash
