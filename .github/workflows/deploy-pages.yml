@@ -1,0 +1,102 @@
+name: Deploy static site to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Assemble static site
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          : > /tmp/site-links.html
+
+          shopt -s nullglob
+          for dir in */; do
+            name="${dir%/}"
+            case "$name" in
+              .git|.github|site) continue ;;
+            esac
+            [ -d "$name" ] || continue
+
+            cp -a "$name" "site/$name"
+
+            if [ -f "site/$name/首页.html" ] && [ ! -f "site/$name/index.html" ]; then
+              cp "site/$name/首页.html" "site/$name/index.html"
+            fi
+
+            printf '<li><a href="./%s/">%s</a></li>\n' "$name" "$name" >> /tmp/site-links.html
+          done
+
+          {
+            cat <<'HEADER'
+          <!DOCTYPE html>
+          <html lang="zh-CN">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>online-docs</title>
+            <style>
+              :root { color-scheme: light dark; }
+              body {
+                font-family: system-ui, sans-serif;
+                max-width: 40rem;
+                margin: 3rem auto;
+                padding: 0 1.25rem;
+                line-height: 1.5;
+              }
+              h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+              p { color: #666; margin-top: 0; }
+              ul { padding-left: 1.25rem; }
+              a { color: #2d3494; }
+            </style>
+          </head>
+          <body>
+            <h1>online-docs</h1>
+            <p>静态资源目录</p>
+            <ul>
+          HEADER
+            cat /tmp/site-links.html
+            cat <<'FOOTER'
+            </ul>
+          </body>
+          </html>
+          FOOTER
+          } | sed 's/^          //' > site/index.html
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
